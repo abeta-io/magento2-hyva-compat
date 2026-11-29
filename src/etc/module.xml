@@ -3,7 +3,7 @@
     <module name="Abeta_HyvaPunchOut">
         <sequence>
             <module name="Abeta_PunchOut"/>
-            <module name="Hyva_CompatModuleFallback"/>
+            <module name="Hyva_Theme"/>
         </sequence>
     </module>
 </config>
