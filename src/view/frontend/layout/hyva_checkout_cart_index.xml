@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!--
+    The hyva_ handle is only added when a Hyvä theme is active (Hyva\Theme\Observer\AddLayoutHandles),
+    so websites with a Luma theme in the same installation keep the default Abeta template.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="abeta_punch-out" template="Abeta_HyvaPunchOut::cart/button.phtml">
+            <block name="abeta_loading" template="Hyva_Theme::ui/loading.phtml"/>
+        </referenceBlock>
+    </body>
+</page>

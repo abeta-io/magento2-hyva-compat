@@ -1,6 +1,23 @@
 <?php
-/* @var \Abeta\PunchOut\Block\Cart\Button $block */
+/** @var \Abeta\PunchOut\Block\Cart\Button $block */
+/** @var \Magento\Framework\Escaper $escaper */
 $buttonText = $block->getButtonLabel();
+
+// Store-specific REST URLs (/rest/{store_code}/V1/abeta/...) from Abeta_PunchOut >= 1.11.0, so the
+// cart of the current website is used. Only the path is used: getRestUrl() starts with the
+// configured base URL, which can have another domain or scheme than the page the customer is on
+// (e.g. a base URL shared by several websites, or http behind a TLS proxy). The request would
+// then go to another shop, or be blocked or sent without the session cookie. A path keeps it on
+// the current origin, also for installations in a subdirectory.
+// Older Abeta_PunchOut versions without getRestUrl() use the path without store code, as before.
+$getRestPath = static function (string $endpoint) use ($block): string {
+    if (!method_exists($block, 'getRestUrl')) {
+        return '';
+    }
+    return (string)parse_url($block->getRestUrl($endpoint), PHP_URL_PATH);
+};
+$cartPath = $getRestPath('cart');
+$checkoutPath = $getRestPath('checkout');
 ?>
 
 <?php if ($block->isNeedToShow()): ?>
@@ -9,9 +26,9 @@ $buttonText = $block->getButtonLabel();
             <button class="btn btn-primary justify-center p-3 w-full punch-out"
                     id="punch-out-button"
                     type="button"
-                    title="<?= $block->escapeHTML($buttonText); ?>"
+                    title="<?= $escaper->escapeHtmlAttr($buttonText); ?>"
                     @click="openModal()">
-                <?= $block->escapeHTML($buttonText); ?>
+                <?= $escaper->escapeHtml($buttonText); ?>
             </button>
 
             <div x-cloak x-spread="overlay()" x-bind="overlay()"
@@ -21,7 +38,7 @@ $buttonText = $block->getButtonLabel();
                             rounded-lg p-10 text-gray-700 w-[90%] max-w-3xl">
                     
                     <h2 class="text-2xl font-medium text-gray-900 title-font pb-3 mb-6 border-b-2 border-gray-300" id="order-data-punchout-session-label">
-                        <?= $block->escapeHtml(__('Order data for PunchOut session')) ?>
+                        <?= $escaper->escapeHtml(__('Order data for PunchOut session')) ?>
                     </h2>
 
                     <div id="punch-out-button-modal">
@@ -34,10 +51,10 @@ $buttonText = $block->getButtonLabel();
                                 <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
                                     <tr>
                                         <th class="px-6 py-3">
-                                            <?= $block->escapeHtml(__('Product name')) ?>
+                                            <?= $escaper->escapeHtml(__('Product name')) ?>
                                         </th>
                                         <th class="px-6 py-3" width="120px">
-                                            <?= $block->escapeHtml(__('Qty')) ?>
+                                            <?= $escaper->escapeHtml(__('Qty')) ?>
                                         </th>
                                     </tr>
                                 </thead>
@@ -57,17 +74,17 @@ $buttonText = $block->getButtonLabel();
                         <template x-if="isInfoShow">
                             <button class="btn btn-primary justify-center px-5 py-2.5 text-sm abeta-process"
                                     type="button"
-                                    title="<?= $block->escapeHtml($buttonText); ?>"
+                                    title="<?= $escaper->escapeHtmlAttr($buttonText); ?>"
                                     @click="punchOut">
-                                <?= $block->escapeHtml($buttonText); ?>
+                                <?= $escaper->escapeHtml($buttonText); ?>
                             </button>
                         </template>
 
                         <button class="btn btn-primary justify-center px-5 py-2.5 text-sm abeta-close"
                                 type="button"
-                                title="<?= $block->escapeHtml(__('Close')) ?>"
+                                title="<?= $escaper->escapeHtmlAttr(__('Close')) ?>"
                                 @click="cancel">
-                            <?= $block->escapeHtml(__('Close')) ?>
+                            <?= $escaper->escapeHtml(__('Close')) ?>
                         </button>
                     </div>
                 </div>
@@ -77,7 +94,7 @@ $buttonText = $block->getButtonLabel();
         </div>
 
         <script>
-            const initPunchOutModal = () => ({
+            function initPunchOutModal() { return {
                 isLoading: false,
                 items: [],
                 message: '',
@@ -85,12 +102,28 @@ $buttonText = $block->getButtonLabel();
                 isInfoShow: true,
                 request: {
                     redirect: '',
-                    cart: `${window.location.origin}/rest/V1/abeta/cart`,
-                    checkout: `${window.location.origin}/rest/V1/abeta/checkout`,
+                    cart: '<?= $escaper->escapeJs($cartPath) ?>' || '/rest/V1/abeta/cart',
+                    checkout: '<?= $escaper->escapeJs($checkoutPath) ?>' || '/rest/V1/abeta/checkout',
                 },
 
                 openModal() {
-                    this.fetchData(this.request.cart, (data) => { this.items = data[0]; this.show(); });
+                    this.message = '';
+                    this.messageClass = '';
+                    this.fetchData(this.request.cart, (data) => {
+                        const result = data[0];
+                        if (Array.isArray(result)) {
+                            this.items = result;
+                            this.isInfoShow = true;
+                        } else {
+                            // The cart endpoint returns {success: false, message} when the cart cannot be exported.
+                            this.items = [];
+                            this.isInfoShow = false;
+                            this.message = (result && result.message)
+                                || '<?= $escaper->escapeJs(__('Something went wrong. Please try again.')) ?>';
+                            this.messageClass = 'error';
+                        }
+                        this.show();
+                    });
                 },
 
                 punchOut() {
@@ -110,7 +143,7 @@ $buttonText = $block->getButtonLabel();
                         .then((json) => callback(json))
                         .catch((error) => {
                             console.error('PunchOut request failed:', error);
-                            this.message = '<?= $block->escapeJs(__('Something went wrong. Please try again.')) ?>';
+                            this.message = '<?= $escaper->escapeJs(__('Something went wrong. Please try again.')) ?>';
                             this.messageClass = 'error';
                         })
                         .finally(() => this.isLoading = false);
@@ -128,13 +161,13 @@ $buttonText = $block->getButtonLabel();
                         window.location.href = this.request.redirect;
                     }
                 },
-            });
+            }; }
         </script>
     <?php else: ?>
         <div class="punch-out-button-wrapper">
-            <a href="<?= $block->escapeUrl($block->getPunchOutUrl()); ?>"
+            <a href="<?= $escaper->escapeUrl($block->getPunchOutUrl()); ?>"
                class="btn btn-primary justify-center p-3 punch-out no-preload">
-                <?= $block->escapeHtml($buttonText); ?>
+                <?= $escaper->escapeHtml($buttonText); ?>
             </a>
         </div>
     <?php endif; ?>
@@ -143,4 +176,9 @@ $buttonText = $block->getButtonLabel();
         #checkout-link-button { display: none !important; }
         .cart-form { position: relative; z-index: 10; }
     </style>
+    <?php if ($customCss = $block->getCustomCss()): ?>
+        <style>
+            <?= $escaper->escapeHtml($customCss, ['noEscape' => true]); ?>
+        </style>
+    <?php endif; ?>
 <?php endif; ?>
