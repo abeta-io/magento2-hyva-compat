@@ -3,12 +3,21 @@
 /** @var \Magento\Framework\Escaper $escaper */
 $buttonText = $block->getButtonLabel();
 
-// Store-specific REST URLs (/rest/{store_code}/V1/abeta/...) from Abeta_PunchOut, so the cart of
-// the current website is used. Older Abeta_PunchOut versions without getRestUrl() use the
-// URL without store code, as before.
-$hasRestUrl = method_exists($block, 'getRestUrl');
-$cartUrl = $hasRestUrl ? $block->getRestUrl('cart') : '';
-$checkoutUrl = $hasRestUrl ? $block->getRestUrl('checkout') : '';
+// Store-specific REST URLs (/rest/{store_code}/V1/abeta/...) from Abeta_PunchOut >= 1.11.0, so the
+// cart of the current website is used. Only the path is used: getRestUrl() starts with the
+// configured base URL, which can have another domain or scheme than the page the customer is on
+// (e.g. a base URL shared by several websites, or http behind a TLS proxy). The request would
+// then go to another shop, or be blocked or sent without the session cookie. A path keeps it on
+// the current origin, also for installations in a subdirectory.
+// Older Abeta_PunchOut versions without getRestUrl() use the path without store code, as before.
+$getRestPath = static function (string $endpoint) use ($block): string {
+    if (!method_exists($block, 'getRestUrl')) {
+        return '';
+    }
+    return (string)parse_url($block->getRestUrl($endpoint), PHP_URL_PATH);
+};
+$cartPath = $getRestPath('cart');
+$checkoutPath = $getRestPath('checkout');
 ?>
 
 <?php if ($block->isNeedToShow()): ?>
@@ -93,8 +102,8 @@ $checkoutUrl = $hasRestUrl ? $block->getRestUrl('checkout') : '';
                 isInfoShow: true,
                 request: {
                     redirect: '',
-                    cart: '<?= $escaper->escapeJs($cartUrl) ?>' || `${window.location.origin}/rest/V1/abeta/cart`,
-                    checkout: '<?= $escaper->escapeJs($checkoutUrl) ?>' || `${window.location.origin}/rest/V1/abeta/checkout`,
+                    cart: '<?= $escaper->escapeJs($cartPath) ?>' || '/rest/V1/abeta/cart',
+                    checkout: '<?= $escaper->escapeJs($checkoutPath) ?>' || '/rest/V1/abeta/checkout',
                 },
 
                 openModal() {
@@ -167,4 +176,9 @@ $checkoutUrl = $hasRestUrl ? $block->getRestUrl('checkout') : '';
         #checkout-link-button { display: none !important; }
         .cart-form { position: relative; z-index: 10; }
     </style>
+    <?php if ($customCss = $block->getCustomCss()): ?>
+        <style>
+            <?= $escaper->escapeHtml($customCss, ['noEscape' => true]); ?>
+        </style>
+    <?php endif; ?>
 <?php endif; ?>
